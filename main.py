@@ -14,6 +14,8 @@ HERE = Path(__file__).resolve().parent
 SRC = HERE / "entry.txt"
 OUT = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")) / "entry.txt"
 LIMIT = 240
+BYTE_LIMIT = 480
+WORD_FLOOR = 5
 
 
 def load() -> str:
@@ -24,6 +26,8 @@ def load() -> str:
         raise SystemExit("entry.txt must not end with a newline")
     if b"\t" in raw:
         raise SystemExit("entry.txt must not contain tabs")
+    if len(raw) > BYTE_LIMIT:
+        raise SystemExit(f"entry.txt is {len(raw)} bytes, over the {BYTE_LIMIT} cap")
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -46,6 +50,11 @@ def validate(line: str) -> list[str]:
         bad.append("must be a single sentence")
     if not 1 <= len(line) <= LIMIT:
         bad.append(f"must be 1-{LIMIT} chars, got {len(line)}")
+    words = line.split()
+    if len(words) < WORD_FLOOR:
+        bad.append(f"entry needs at least {WORD_FLOOR} words, got {len(words)}")
+    if any(a == b == c for a, b, c in zip(words, words[1:], words[2:])):
+        bad.append("must not repeat the same word three times in a row")
     return bad
 
 
@@ -56,7 +65,9 @@ def main() -> int:
         raise SystemExit("entry rejected: " + "; ".join(problems))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(line, encoding="utf-8")
-    print(f"OK: {len(line)} chars -> {OUT}")
+    if OUT.read_bytes() != SRC.read_bytes():
+        raise SystemExit("round-trip check failed: output bytes differ")
+    print(f"OK: {len(line)} chars, {len(line.split())} words -> {OUT}")
     return 0
 
 
